@@ -18,9 +18,19 @@ export default function MenuClient({slug,table}:{slug:string;table:string}){
  const total=products.reduce((acc,p)=>acc+(Number(p.price_xaf)||0)*(quantities[p.id]||0),0);
  const count=Object.values(quantities).reduce((a,b)=>a+b,0);
  const change=(id:string,delta:number)=>setQuantities(q=>({...q,[id]:Math.max(0,Math.min(25,(q[id]||0)+delta))}));
- async function sendOrder(){if(!table){setError('Le numéro de table est manquant. Scannez le QR code de votre table.');return;}setSubmitting(true);setError('');
- try{const res=await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug,table,items:products.filter(p=>(quantities[p.id]||0)>0).map(p=>({product_id:p.id,quantity:quantities[p.id]})),note})});
- const payload=await res.json();if(!res.ok)throw new Error(payload.error||'Commande refusée');setSuccess({number:payload.order.order_number,total:payload.order.total_xaf});setQuantities({});}catch(e){setError(e instanceof Error?e.message:'Erreur lors de l’envoi');}finally{setSubmitting(false)}}
+ async function sendOrder(){
+  if(!supabase){setError('La base de données n’est pas connectée.');return;}
+  if(!table){setError('Le numéro de table est manquant. Scannez le QR code de votre table.');return;}
+  const items=products.filter(p=>(quantities[p.id]||0)>0).map(p=>({product_id:p.id,quantity:quantities[p.id]}));
+  if(!items.length){setError('Ajoutez au moins un plat au panier.');return;}
+  setSubmitting(true);setError('');
+  try{
+   const {data,error}=await supabase.rpc('submit_restaurant_order',{p_slug:slug,p_table:table,p_items:items,p_note:note,p_payment_method:'cash'});
+   if(error)throw error;
+   if(!data)throw new Error('La commande n’a pas été confirmée.');
+   setSuccess({number:Number(data.order_number),total:Number(data.total_xaf)});setQuantities({});setNote('');
+  }catch(e){setError(e instanceof Error?e.message:'Erreur lors de l’envoi');}finally{setSubmitting(false)}
+ }
  return <main className="min-h-screen max-w-2xl mx-auto bg-white p-5"><header className="bg-[#159447] text-white -mx-5 -mt-5 p-5"><a href="/" className="text-xl font-black">RESTO<span className="text-[#FCD116]">241</span></a><p className="mt-2">{restaurant||slug}</p>{table&&<p className="text-sm">Table {table}</p>}</header>
  <h1 className="text-2xl font-black mt-6">Menu</h1><p className="text-gray-500 text-sm">Tarifs en FCFA</p>
  {loading&&<p className="py-8">Chargement du menu…</p>}
