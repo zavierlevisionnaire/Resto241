@@ -22,6 +22,11 @@ export default function SuperAdminPage() {
   const [notice, setNotice] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ name: '', slug: '', phone: '', address: '' });
+  const [managerRestaurantId, setManagerRestaurantId] = useState('');
+  const [managerName, setManagerName] = useState('');
+  const [managerEmail, setManagerEmail] = useState('');
+  const [managerSaving, setManagerSaving] = useState(false);
+  const [managerCredentials, setManagerCredentials] = useState<{email:string;password:string;restaurant:string}|null>(null);
 
   const todayOrders = useMemo(() => orders.filter(o => new Date(o.created_at).toDateString() === new Date().toDateString()), [orders]);
   const revenue = todayOrders.filter(o => o.payment_status === 'paid').reduce((sum, o) => sum + Number(o.total_xaf || 0), 0);
@@ -66,6 +71,15 @@ export default function SuperAdminPage() {
     setSaving(false);
   }
 
+  async function createManager(e: React.FormEvent) {
+    e.preventDefault(); if (!supabase || !managerRestaurantId) return;
+    setManagerSaving(true); setError(''); setNotice(''); setManagerCredentials(null);
+    const { data, error } = await supabase.functions.invoke('create-restaurant-manager', { body: { restaurant_id: managerRestaurantId, email: managerEmail.trim(), full_name: managerName.trim() } });
+    if (error || data?.error) setError(data?.error || error?.message || 'Création du compte impossible.');
+    else { setManagerCredentials({ email: data.manager.email, password: data.temporary_password, restaurant: data.manager.restaurant }); setNotice('Compte responsable créé. Copie le mot de passe temporaire et transmets-le de manière confidentielle.'); setManagerName(''); setManagerEmail(''); await load(); }
+    setManagerSaving(false);
+  }
+
   async function toggleRestaurant(r: Restaurant) {
     if (!supabase) return;
     const { error } = await supabase.from('restaurants').update({ is_active: !r.is_active, updated_at: new Date().toISOString() }).eq('id', r.id);
@@ -84,7 +98,14 @@ export default function SuperAdminPage() {
     </section>
     <section className="panel mt-6"><div className="flex justify-between items-center gap-3 flex-wrap"><div><h2 className="text-xl font-black">Restaurants partenaires</h2><p className="text-sm text-gray-500">Chaque établissement dispose de son propre espace et de ses QR codes de table.</p></div><button className="btn" onClick={()=>setShowForm(v=>!v)}>{showForm?'Fermer':'＋ Ajouter un restaurant'}</button></div>
       {showForm && <form onSubmit={addRestaurant} className="grid md:grid-cols-2 gap-3 mt-5 p-4 bg-gray-50 rounded-xl"><input className="field" required placeholder="Nom du restaurant" value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/><input className="field" required placeholder="Identifiant URL (ex. chez-marie)" value={form.slug} onChange={e=>setForm({...form,slug:e.target.value})}/><input className="field" placeholder="Téléphone" value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})}/><input className="field" placeholder="Adresse" value={form.address} onChange={e=>setForm({...form,address:e.target.value})}/><button className="btn md:col-span-2" disabled={saving}>{saving?'Enregistrement…':'Enregistrer le restaurant'}</button></form>}
-      <div className="overflow-x-auto mt-5"><table className="w-full text-sm"><thead><tr className="text-left border-b text-gray-500"><th className="py-3 pr-3">Établissement</th><th className="py-3 pr-3">Responsables / équipe</th><th className="py-3 pr-3">Commandes</th><th className="py-3 pr-3">Statut</th><th className="py-3">Action</th></tr></thead><tbody>{restaurants.map(r=><tr key={r.id} className="border-b last:border-0"><td className="py-3 pr-3"><b>{r.name}</b><p className="text-xs text-gray-500">/r/{r.slug}</p></td><td className="py-3 pr-3">{staff.filter(s=>s.restaurant_id===r.id).length} compte(s)</td><td className="py-3 pr-3">{orders.filter(o=>o.restaurant_id===r.id).length}</td><td className="py-3 pr-3"><span className={r.is_active?'text-green-700':'text-amber-700'}>{r.is_active?'Actif':'En attente'}</span></td><td className="py-3"><button className="border rounded-lg px-3 py-1.5" onClick={()=>void toggleRestaurant(r)}>{r.is_active?'Suspendre':'Activer'}</button></td></tr>)}</tbody></table>{!loading && restaurants.length===0 && <p className="py-8 text-center text-gray-500">Aucun restaurant enregistré pour le moment.</p>}</div>
+      <div className="overflow-x-auto mt-5"><table className="w-full text-sm"><thead><tr className="text-left border-b text-gray-500"><th className="py-3 pr-3">Établissement</th><th className="py-3 pr-3">Responsables / équipe</th><th className="py-3 pr-3">Commandes</th><th className="py-3 pr-3">Statut</th><th className="py-3">Action</th></tr></thead><tbody>{restaurants.map(r=><tr key={r.id} className="border-b last:border-0"><td className="py-3 pr-3"><b>{r.name}</b><p className="text-xs text-gray-500">/r/{r.slug}</p></td><td className="py-3 pr-3">{staff.filter(s=>s.restaurant_id===r.id).length} compte(s)</td><td className="py-3 pr-3">{orders.filter(o=>o.restaurant_id===r.id).length}</td><td className="py-3 pr-3"><span className={r.is_active?'text-green-700':'text-amber-700'}>{r.is_active?'Actif':'En attente'}</span></td><td className="py-3"><div className="flex flex-col gap-2 items-start"><button className="border rounded-lg px-3 py-1.5" onClick={()=>void toggleRestaurant(r)}>{r.is_active?'Suspendre':'Activer'}</button><button className="text-green-700 underline text-xs" onClick={()=>{setManagerRestaurantId(r.id);setManagerCredentials(null)}}>Créer accès responsable</button></div></td></tr>)}</tbody></table>{!loading && restaurants.length===0 && <p className="py-8 text-center text-gray-500">Aucun restaurant enregistré pour le moment.</p>}</div>
+      {managerRestaurantId && <form onSubmit={createManager} className="mt-5 rounded-xl border border-green-200 bg-green-50 p-4">
+        <h3 className="font-black text-lg">Créer le compte du responsable</h3>
+        <p className="text-sm text-gray-600 mt-1">Restaurant : {restaurants.find(r=>r.id===managerRestaurantId)?.name}</p>
+        <div className="grid md:grid-cols-2 gap-3 mt-3"><input className="field" required placeholder="Nom complet du responsable" value={managerName} onChange={e=>setManagerName(e.target.value)}/><input className="field" required type="email" placeholder="Adresse e-mail de connexion" value={managerEmail} onChange={e=>setManagerEmail(e.target.value)}/></div>
+        <div className="flex gap-2 mt-3"><button className="btn" disabled={managerSaving}>{managerSaving?'Création…':'Créer le compte responsable'}</button><button type="button" className="border rounded-lg px-4" onClick={()=>setManagerRestaurantId('')}>Annuler</button></div>
+      </form>}
+      {managerCredentials && <div className="mt-4 rounded-xl border p-4"><h3 className="font-bold">Accès créé — {managerCredentials.restaurant}</h3><p className="text-sm mt-2">E-mail : <b>{managerCredentials.email}</b></p><p className="text-sm mt-1">Mot de passe temporaire : <b className="font-mono">{managerCredentials.password}</b></p><button type="button" className="border rounded-lg px-3 py-2 mt-3" onClick={()=>void GenUI.copy('Identifiant : '+managerCredentials.email+'\nMot de passe temporaire : '+managerCredentials.password)}>Copier les identifiants</button><p className="text-xs text-gray-500 mt-2">Ce mot de passe ne sera affiché qu'ici après la création. Le responsable devra le conserver de manière confidentielle.</p></div>}
     </section>
     <section className="panel mt-6"><h2 className="text-xl font-black">Activité récente</h2><div className="overflow-x-auto mt-3"><table className="w-full text-sm"><thead><tr className="text-left text-gray-500 border-b"><th className="py-2">Restaurant</th><th>Commande</th><th>Montant</th><th>Paiement</th><th>Date</th></tr></thead><tbody>{orders.slice(0,12).map(o=><tr key={o.id} className="border-b"><td className="py-3">{restaurants.find(r=>r.id===o.restaurant_id)?.name||'Restaurant'}</td><td>#{o.id.slice(0,8)}</td><td>{money(Number(o.total_xaf))}</td><td>{o.payment_status==='paid'?'Payé':'En attente'}</td><td>{new Date(o.created_at).toLocaleString('fr-FR')}</td></tr>)}</tbody></table>{!orders.length&&<p className="py-5 text-gray-500">Aucune commande enregistrée.</p>}</div></section>
     <p className="text-xs text-gray-400 text-center mt-8">RESTO241 · Administration générale · Données centralisées Supabase</p>
