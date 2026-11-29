@@ -1,0 +1,1 @@
+import './globals.css';import type { Metadata } from 'next';export const metadata:Metadata={title:'RESTO241 — La commande au bout des doigts',description:'Menus QR, commande numérique et restauration au Gabon.'};export default function RootLayout({children}:{children:React.ReactNode}){return <html lang="fr"><body>{children}</body></html>}
